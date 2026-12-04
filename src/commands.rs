@@ -40,7 +40,7 @@ pub async fn list(
     };
     let registered = options.registered();
     if registered.is_empty() {
-        console.warn("No options are registered. Register options via Options::register([...]).");
+        console.warn("No options are registered. Register them with OptionsServiceProvider::option::<O>().");
         return Ok(0);
     }
     // Console commands bypass authorization, like options:get / options:set.

@@ -198,6 +198,15 @@ impl OptionHandle {
         api().await?.forget(&self.option, self.owner.as_ref()).await
     }
 
+    /// Alias of [`forget`](Self::forget).
+    ///
+    /// # Errors
+    ///
+    /// As [`forget`](Self::forget).
+    pub async fn reset(&self) -> Result<(), OptionsError> {
+        self.forget().await
+    }
+
     /// The stored value, or `value` stored and returned when none is.
     ///
     /// # Errors
@@ -283,6 +292,24 @@ impl PendingOptions {
     /// When the option isn't registered, or the forget fails.
     pub async fn forget(&self, option: &str) -> Result<(), OptionsError> {
         self.option(option).await?.forget().await
+    }
+
+    /// Alias of [`forget`](Self::forget), by alias or key.
+    ///
+    /// # Errors
+    ///
+    /// As [`forget`](Self::forget).
+    pub async fn reset(&self, option: &str) -> Result<(), OptionsError> {
+        self.forget(option).await
+    }
+
+    /// An option's stored value, or `value` stored and returned when none is, by alias or key.
+    ///
+    /// # Errors
+    ///
+    /// When the option isn't registered, or the read or write fails.
+    pub async fn remember(&self, option: &str, value: Value) -> Result<Value, OptionsError> {
+        self.option(option).await?.remember(value).await
     }
 
     /// Several values at once, keyed by the identifiers given.

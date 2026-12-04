@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::cache::{self, Repository};
 use laravel::context::Context;
-use laravel::time::ToSpan;
+use laravel::time::{Span, ToSpan};
 use md5::{Digest, Md5};
-use package_toolkit_for_rust_laravel::reference::ModelRef;
+use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -30,9 +30,19 @@ pub(crate) fn scope(owner: Option<&ModelRef>) -> String {
     match owner {
         None => GLOBAL_SCOPE.to_owned(),
         Some(owner) => {
-            let input = format!("{}:{}|{}", owner.kind.len(), owner.kind, owner.id);
+            let input = format!("{}:{}|{}", owner.kind.len(), owner.kind, canonical_id(owner));
             hex::encode(Md5::digest(input.as_bytes()))
         }
+    }
+}
+
+/// The owner key as the database holds it: `"05"` and `"+5"` are the row of owner `5` (they
+/// read `owner_id = 5`), so they share its scope. A key that isn't an integer stays as given;
+/// the database refuses it anyway.
+fn canonical_id(owner: &ModelRef) -> String {
+    match &owner.id {
+        RefKey::Int(id) => id.to_string(),
+        RefKey::String(text) => text.parse::<i64>().map_or_else(|_| text.clone(), |id| id.to_string()),
     }
 }
 
@@ -156,14 +166,20 @@ impl OptionStore {
         }
     }
 
-    async fn write(&self, repository: &Repository, key: &str, value: &StoredValue) -> laravel::Result<()> {
+    /// The entry lifetime: the configured seconds, at most "forever" (PHP takes any integer;
+    /// jiff can't hold a span past about 20 000 years).
+    fn ttl(&self) -> Span {
         match self.config.cache_ttl {
-            CacheTtl::Seconds(seconds) => {
-                let seconds = i64::try_from(seconds).unwrap_or(i64::MAX);
-                repository.put(key, value, seconds.seconds()).await
-            }
-            CacheTtl::Forever => repository.put(key, value, FOREVER_DAYS.days()).await,
+            CacheTtl::Seconds(seconds) => match i64::try_from(seconds) {
+                Ok(seconds) if seconds < FOREVER_DAYS * 86_400 => seconds.seconds(),
+                _ => FOREVER_DAYS.days(),
+            },
+            CacheTtl::Forever => FOREVER_DAYS.days(),
         }
+    }
+
+    async fn write(&self, repository: &Repository, key: &str, value: &StoredValue) -> laravel::Result<()> {
+        repository.put(key, value, self.ttl()).await
     }
 
     /// The stored value: from the cache, else from `read`, cached only if nothing was cached
@@ -187,11 +203,7 @@ impl OptionStore {
             return Ok(cached);
         }
         let value = read().await?;
-        let ttl = match self.config.cache_ttl {
-            CacheTtl::Seconds(seconds) => i64::try_from(seconds).unwrap_or(i64::MAX).seconds(),
-            CacheTtl::Forever => FOREVER_DAYS.days(),
-        };
-        repository.add(&key, &value, ttl).await?;
+        repository.add(&key, &value, self.ttl()).await?;
         Ok(value)
     }
 

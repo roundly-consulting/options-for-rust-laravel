@@ -1,4 +1,4 @@
-//! The crate's one error type, with the PHP twin's exception messages.
+//! The crate's one error type. Messages follow the PHP twin's exceptions, with Rust names.
 
 use laravel::errors::Status;
 use laravel::validation::InvalidInput;
@@ -9,16 +9,16 @@ use package_toolkit_for_rust_laravel::config::ConfigError;
 #[derive(Debug, thiserror::Error, Status)]
 #[non_exhaustive]
 pub enum OptionsError {
-    /// No registered option answers to the identifier (`InvalidOptionClassName`).
-    #[error("Invalid class name provided for option selection. [{option}]")]
+    /// No registered option answers to the identifier (PHP: `InvalidOptionClassName`).
+    #[error("No option is registered under [{option}].")]
     #[status(404)]
     InvalidOption {
         /// The alias or key that was asked for.
         option: String,
     },
 
-    /// No registered group answers to the identifier (`InvalidOptionGroup::for`).
-    #[error("Invalid option group [{group}]; expected an OptionGroup subclass.")]
+    /// No registered group answers to the identifier (PHP: `InvalidOptionGroup::for`).
+    #[error("No option group is registered under [{group}].")]
     #[status(404)]
     InvalidGroup {
         /// The alias or key that was asked for.
@@ -43,8 +43,9 @@ pub enum OptionsError {
         message: String,
     },
 
-    /// An owner isn't a registered model, or has no row (`InvalidOwnerModel`).
-    #[error("The owner class is not an Eloquent model. [{owner}]")]
+    /// An owner isn't a registered owner model, has no row, or has a key the `options` table
+    /// can't store (PHP: `InvalidOwnerModel`).
+    #[error("Invalid option owner [{owner}].")]
     #[status(422)]
     InvalidOwner {
         /// The owner as given.
@@ -80,6 +81,18 @@ pub enum OptionsError {
         cast: String,
         /// The value, as given or stored.
         value: String,
+    },
+
+    /// A stored value can't be read as the option's type: the row holds something the option no
+    /// longer fits (a changed struct, a corrupt or foreign value). A server-side data fault, so
+    /// it never carries the value, which may be a decrypted secret.
+    #[error("The stored value of option [{key}] cannot be read as [{cast}].")]
+    #[status(500)]
+    UnreadableValue {
+        /// The option's key.
+        key: String,
+        /// The option's cast.
+        cast: String,
     },
 
     /// The package is misconfigured.

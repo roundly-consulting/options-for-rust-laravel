@@ -86,7 +86,7 @@ async fn get_and_set_work_on_the_command_line(app: Application) -> laravel::Resu
     app.command("options:get missing")
         .await
         .assert_failed()
-        .assert_error_output_contains("Invalid class name provided for option selection. [missing]");
+        .assert_error_output_contains("No option is registered under [missing].");
     Ok(())
 }
 
@@ -101,7 +101,7 @@ async fn owners_are_resolved_by_morph_name(app: Application) -> laravel::Result<
     app.command("options:get theme --owner planet --owner-id 1")
         .await
         .assert_failed()
-        .assert_error_output_contains("The owner class is not an Eloquent model. [planet]");
+        .assert_error_output_contains("Invalid option owner [planet].");
     app.command("options:get theme --owner team")
         .await
         .assert_failed()

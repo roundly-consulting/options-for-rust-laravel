@@ -49,6 +49,7 @@ pub mod events;
 mod fake;
 mod groups;
 mod handles;
+mod lenient;
 mod manager;
 pub mod models;
 mod observers;

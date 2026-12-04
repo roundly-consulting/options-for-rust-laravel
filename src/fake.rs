@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use package_toolkit_for_rust_laravel::async_trait;
@@ -14,7 +13,7 @@ use crate::observers::OptionObservers;
 use crate::registry::OptionRegistry;
 use crate::setting::OptionEntry;
 use crate::storage;
-use crate::store::StoredValue;
+use crate::store::{self, StoredValue};
 
 /// A recorded write.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,38 +35,76 @@ pub struct RecordedForget {
     pub owner: Option<ModelRef>,
 }
 
-/// One scope's values: key → column value.
-type ScopeValues = BTreeMap<String, Option<String>>;
+/// One scope's values: key → column value, in the order of their first write (the real
+/// manager lists by row id).
+#[derive(Debug, Default)]
+struct ScopeValues(Vec<(String, Option<String>)>);
+
+impl ScopeValues {
+    fn get(&self, key: &str) -> Option<&Option<String>> {
+        self.0.iter().find(|(stored, _)| stored == key).map(|(_, raw)| raw)
+    }
+
+    fn insert(&mut self, key: String, raw: Option<String>) {
+        match self.0.iter_mut().find(|(stored, _)| *stored == key) {
+            Some(slot) => slot.1 = raw,
+            None => self.0.push((key, raw)),
+        }
+    }
+
+    fn remove(&mut self, key: &str) {
+        self.0.retain(|(stored, _)| stored != key);
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &(String, Option<String>)> {
+        self.0.iter()
+    }
+}
+
+/// One scope: its token (so `5` and `"05"` are one owner, as in the database), the owner as
+/// first written, and its values.
+#[derive(Debug)]
+struct Scope {
+    token: String,
+    owner: Option<ModelRef>,
+    values: ScopeValues,
+}
 
 /// A predicate over one import's payloads.
 pub type ImportCheck<'a> = &'a dyn Fn(&[OptionPayload]) -> bool;
 
 #[derive(Debug, Default)]
 struct State {
-    // scope → key → column value, both in insertion order of their first write.
-    store: Vec<(Option<ModelRef>, ScopeValues)>,
+    // Scopes in the order of their first write.
+    store: Vec<Scope>,
     sets: Vec<RecordedSet>,
     forgotten: Vec<RecordedForget>,
     imports: Vec<Vec<OptionPayload>>,
 }
 
 impl State {
-    fn scope(&self, owner: Option<&ModelRef>) -> Option<&BTreeMap<String, Option<String>>> {
+    fn scope(&self, owner: Option<&ModelRef>) -> Option<&ScopeValues> {
+        let token = store::scope(owner);
         self.store
             .iter()
-            .find(|(scope, _)| scope.as_ref() == owner)
-            .map(|(_, values)| values)
+            .find(|scope| scope.token == token)
+            .map(|scope| &scope.values)
     }
 
-    fn scope_mut(&mut self, owner: Option<&ModelRef>) -> &mut BTreeMap<String, Option<String>> {
-        let position = if let Some(position) = self.store.iter().position(|(scope, _)| scope.as_ref() == owner) {
+    fn scope_mut(&mut self, owner: Option<&ModelRef>) -> &mut ScopeValues {
+        let token = store::scope(owner);
+        let position = if let Some(position) = self.store.iter().position(|scope| scope.token == token) {
             position
         } else {
-            self.store.push((owner.cloned(), BTreeMap::new()));
+            self.store.push(Scope {
+                token,
+                owner: owner.cloned(),
+                values: ScopeValues::default(),
+            });
             self.store.len() - 1
         };
         // In bounds: found above, or just pushed.
-        &mut self.store[position].1
+        &mut self.store[position].values
     }
 }
 
@@ -105,6 +142,11 @@ impl OptionsFake {
 
     fn authorizer() -> Authorizer {
         Authorizer::new(OptionsConfig::current())
+    }
+
+    /// Refuses an owner key the real manager can't store (`OptionsError::InvalidOwner`).
+    fn check_owner(owner: Option<&ModelRef>) -> Result<(), OptionsError> {
+        owner.map(storage::owner_key).transpose().map(|_| ())
     }
 
     fn stored(&self, key: &str, owner: Option<&ModelRef>) -> StoredValue {
@@ -235,11 +277,13 @@ impl OptionsFake {
 #[async_trait]
 impl OptionsApi for OptionsFake {
     async fn get(&self, option: &OptionEntry, owner: Option<&ModelRef>) -> Result<Value, OptionsError> {
+        Self::check_owner(owner)?;
         Self::authorizer().read(option, owner).await?;
         storage::hydrate(option, &self.stored(option.key(), owner))
     }
 
     async fn set(&self, option: &OptionEntry, value: Value, owner: Option<&ModelRef>) -> Result<(), OptionsError> {
+        Self::check_owner(owner)?;
         Self::authorizer().write(option, owner).await?;
         option.validate(value.clone()).await?;
         let raw = storage::serialize(option, &value)?;
@@ -269,11 +313,13 @@ impl OptionsApi for OptionsFake {
     }
 
     async fn has(&self, option: &OptionEntry, owner: Option<&ModelRef>) -> Result<bool, OptionsError> {
+        Self::check_owner(owner)?;
         Self::authorizer().read(option, owner).await?;
         Ok(self.stored(option.key(), owner).exists)
     }
 
     async fn forget(&self, option: &OptionEntry, owner: Option<&ModelRef>) -> Result<(), OptionsError> {
+        Self::check_owner(owner)?;
         Self::authorizer().write(option, owner).await?;
         {
             let mut state = self.state();
@@ -288,6 +334,7 @@ impl OptionsApi for OptionsFake {
     }
 
     async fn set_many(&self, values: Vec<(OptionEntry, Value)>, owner: Option<&ModelRef>) -> Result<(), OptionsError> {
+        Self::check_owner(owner)?;
         let authorizer = Self::authorizer();
         for (option, value) in &values {
             authorizer.write(option, owner).await?;
@@ -300,6 +347,7 @@ impl OptionsApi for OptionsFake {
     }
 
     async fn all(&self, owner: Option<&ModelRef>) -> Result<Vec<(String, Option<String>)>, OptionsError> {
+        Self::check_owner(owner)?;
         let values: Vec<(String, Option<String>)> = self.state().scope(owner).map_or_else(Vec::new, |values| {
             values.iter().map(|(key, raw)| (key.clone(), raw.clone())).collect()
         });
@@ -319,18 +367,20 @@ impl OptionsApi for OptionsFake {
     }
 
     async fn export(&self, owner: Option<&ModelRef>, global_only: bool) -> Result<Vec<OptionPayload>, OptionsError> {
+        Self::check_owner(owner)?;
         let payloads: Vec<OptionPayload> = self
             .state()
             .store
             .iter()
-            .filter(|(scope, _)| match owner {
-                Some(owner) => scope.as_ref() == Some(owner),
-                None => !global_only || scope.is_none(),
+            .filter(|scope| match owner {
+                Some(owner) => scope.token == store::scope(Some(owner)),
+                None => !global_only || scope.owner.is_none(),
             })
-            .flat_map(|(scope, values)| {
-                values
+            .flat_map(|scope| {
+                scope
+                    .values
                     .iter()
-                    .map(|(key, raw)| OptionPayload::scoped(key.clone(), raw.clone(), scope.as_ref()))
+                    .map(|(key, raw)| OptionPayload::scoped(key.clone(), raw.clone(), scope.owner.as_ref()))
             })
             .collect();
         Self::authorizer().readable_payloads(&self.registry, payloads).await
@@ -338,6 +388,9 @@ impl OptionsApi for OptionsFake {
 
     async fn import(&self, payloads: Vec<OptionPayload>) -> Result<usize, OptionsError> {
         Self::authorizer().authorize_import(&self.registry, &payloads).await?;
+        for payload in &payloads {
+            Self::check_owner(payload.owner().as_ref())?;
+        }
         let mut state = self.state();
         for payload in &payloads {
             state

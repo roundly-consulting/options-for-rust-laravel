@@ -251,7 +251,7 @@ async fn a_batch_writes_all_or_nothing(_app: Application) -> laravel::Result<()>
     let unknown = scope.set_many([("nope", json!(1))]).await.err();
     assert_eq!(
         unknown.map(|error| error.to_string()).as_deref(),
-        Some("Invalid class name provided for option selection. [nope]")
+        Some("No option is registered under [nope].")
     );
     Ok(())
 }
@@ -293,7 +293,7 @@ async fn string_lookups_go_through_the_registry(_app: Application) -> laravel::R
             .err()
             .map(|error| error.to_string())
             .as_deref(),
-        Some("Invalid class name provided for option selection. [App\\Options\\Missing]")
+        Some("No option is registered under [App\\Options\\Missing].")
     );
     let many = api.many(&[Theme::entry(), PerPage::entry()], None).await?;
     assert_eq!(many[1], ("per_page".to_owned(), json!(15)));

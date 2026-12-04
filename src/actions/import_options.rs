@@ -1,11 +1,9 @@
 use laravel::db;
-use laravel::model::{create, update};
 
 use crate::authorization::Authorizer;
 use crate::config::OptionsConfig;
 use crate::data::OptionPayload;
 use crate::error::OptionsError;
-use crate::models::StoredOption;
 use crate::registry::OptionRegistry;
 use crate::storage;
 use crate::store::{self, Memo, OptionStore, StoredValue};
@@ -45,31 +43,9 @@ impl ImportOptions {
         let result = storage::transaction(async || {
             for payload in &payloads {
                 let owner = payload.owner();
-                let existing = StoredOption::query()
-                    .filter(storage::for_owner(owner.as_ref())? & StoredOption::key.eq(payload.key.clone()))
-                    .first()
-                    .await?;
-                match existing {
-                    Some(mut row) => {
-                        update!(row {
-                            value: payload.value.clone(),
-                            deleted_at: None,
-                        })
-                        .await?;
-                    }
-                    None => {
-                        create!(StoredOption {
-                            owner_type: owner.as_ref().map(|owner| owner.kind.clone()),
-                            owner_id: owner.as_ref().map(storage::owner_key).transpose()?,
-                            owner_scope: store::scope(owner.as_ref()),
-                            key: payload.key.clone(),
-                            value: payload.value.clone(),
-                            meta: None,
-                            deleted_at: None,
-                        })
-                        .await?;
-                    }
-                }
+                // An upsert that survives a concurrent first write of the same key (PHP:
+                // `updateOrCreate`, which goes through `createOrFirst`).
+                storage::persist(&payload.key, owner.as_ref(), payload.value.clone()).await?;
                 // Like a write: this request reads the imported value at once; the shared
                 // entry is dropped now and refilled once the import commits.
                 let fingerprint = store::fingerprint(&payload.key, owner.as_ref());

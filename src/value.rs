@@ -200,7 +200,8 @@ impl OptionValue for Date {
 }
 
 /// A JSON column value: `json_encode` on write, `json_decode` on read. Malformed JSON reads
-/// `None`, as PHP's `json_decode` returns `null`.
+/// `None`, as PHP's `json_decode` returns `null`. PHP writes an empty map as `[]` and a list
+/// that lost keys as an object; both read into the Rust shape (see `lenient`).
 fn json_to_raw<T: Serialize>(value: &T) -> Result<String, OptionsError> {
     let value = serde_json::to_value(value).map_err(|error| OptionsError::InvalidPayload {
         message: format!("The value cannot be encoded as JSON: {error}"),
@@ -215,7 +216,7 @@ fn json_from_raw<T: DeserializeOwned>(raw: &str) -> Result<Option<T>, OptionsErr
     if value.is_null() {
         return Ok(None);
     }
-    serde_json::from_value(value)
+    crate::lenient::from_value(value)
         .map(Some)
         .map_err(|_| OptionsError::InvalidValue {
             cast: "array".to_owned(),

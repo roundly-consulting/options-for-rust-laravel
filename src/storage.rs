@@ -36,10 +36,20 @@ pub(crate) fn hydrate(option: &OptionEntry, stored: &StoredValue) -> Result<Valu
     let Some(raw) = &stored.raw else {
         return Ok(Value::Null);
     };
-    if option.encrypted() {
-        return option.hydrate(&laravel::crypt::decrypt_string(raw)?);
-    }
-    option.hydrate(raw)
+    let read = if option.encrypted() {
+        option.hydrate(&laravel::crypt::decrypt_string(raw)?)
+    } else {
+        option.hydrate(raw)
+    };
+    read.map_err(|error| match error {
+        // The stored value is never echoed: it may be a decrypted secret, and a row the
+        // option can't read is the server's fault, not the caller's.
+        OptionsError::InvalidValue { cast, .. } => OptionsError::UnreadableValue {
+            key: option.key().to_owned(),
+            cast,
+        },
+        other => other,
+    })
 }
 
 /// An owner's integer key: the `options.owner_id` column is a `bigint`.

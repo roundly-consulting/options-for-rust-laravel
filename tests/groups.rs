@@ -83,7 +83,7 @@ async fn a_group_write_is_checked_before_anything_is_written(_app: Application) 
     let missing = options().await?.group_named("nope").err();
     assert_eq!(
         missing.map(|error| error.to_string()).as_deref(),
-        Some("Invalid option group [nope]; expected an OptionGroup subclass.")
+        Some("No option group is registered under [nope].")
     );
     Ok(())
 }
