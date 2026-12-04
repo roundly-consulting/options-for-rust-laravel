@@ -1,62 +1,36 @@
 //! The README's usage example, run as written.
 
+mod common;
+
 use std::sync::Arc;
 
+use common::{Team, Theme};
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use options_for_rust_laravel::{HasOptions, OptionsApi, OptionsFake, Setting, options};
+use serde_json::json;
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
-}
-
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
-}
-
-#[laravel::test(app = create)]
+#[laravel::test(app = common::create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
     let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let team = common::team().await?;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    assert_eq!(Theme::global().get().await?.as_deref(), Some("light"));
+    Theme::global().set("dark").await?;
+    team.option::<Theme>().set("blue").await?;
+    assert_eq!(team.option::<Theme>().get().await?.as_deref(), Some("blue"));
+    team.option::<Theme>().forget().await?;
+    assert_eq!(team.option::<Theme>().get().await?.as_deref(), Some("light"));
+    assert_eq!(Theme::global().get().await?.as_deref(), Some("dark"));
     Ok(())
 }
 
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
+#[laravel::test(app = common::create)]
+async fn the_readme_fake_records_writes(app: Application) -> laravel::Result<()> {
+    let fake = Arc::new(OptionsFake::replacing(&*options().await?));
+    app.swap_as(fake.clone() as Arc<dyn OptionsApi>);
+
+    Theme::global().set("dark").await?;
+    fake.assert_set(&Theme::entry(), Some(&json!("dark")), None);
+    let _: Option<&Team> = None;
     Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }
