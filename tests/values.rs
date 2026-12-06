@@ -179,7 +179,14 @@ async fn the_shared_registry_and_observers_resolve_from_the_app(_app: Applicatio
 async fn outside_an_app_the_registry_and_observers_are_empty() {
     assert_eq!(OptionRegistry::current().await.registered().len(), 0);
     assert!(format!("{:?}", OptionObservers::current().await).contains("[]"));
-    assert!(options_for_rust_laravel::options().await.is_err());
+    let Err(error) = options_for_rust_laravel::options().await else {
+        panic!("options() outside an application must fail");
+    };
+    assert!(
+        error
+            .downcast_ref::<package_toolkit_for_rust_laravel::app::NoApplication>()
+            .is_some()
+    );
     assert!(options_for_rust_laravel::setting().await.is_err());
     assert_eq!(options_for_rust_laravel::current_actor().await, None);
     options_for_rust_laravel::set_current_actor(None).await;

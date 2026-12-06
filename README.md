@@ -26,18 +26,23 @@ import/export. The Rust twin of `options-for-laravel`, reading and writing the s
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2. Enable your database driver (`sqlite`, `postgres` or
-`mysql`):
+Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
-cargo add options-for-rust-laravel --features postgres
+cargo add options-for-rust-laravel
 ```
+
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
+or `database-sqlite`) completes the build. Owners keyed by UUID or ULID take the `uuid-keys` /
+`ulid-keys` feature in your `Cargo.toml`.
 
 ## Usage
 
 Declare an option, register the provider, then read and write it globally or per model:
 
 ```rust
+use laravel::Application;
 use options_for_rust_laravel::{HasOptions, OptionsServiceProvider, Setting};
 
 pub struct Theme;

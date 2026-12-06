@@ -137,7 +137,7 @@ impl Authorizer {
         if !self.config.authorization_use_gate {
             return true;
         }
-        match laravel::resolve::<dyn OptionGate>().await {
+        match package_toolkit_for_rust_laravel::app::resolve::<dyn OptionGate>().await {
             Ok(gate) => gate.allows(ability, actor, option, owner).await,
             Err(_) => true,
         }
@@ -210,12 +210,8 @@ pub(crate) async fn owner_exists(registry: &OptionRegistry, owner: &ModelRef) ->
     let Some(entry) = registry.owner_entry(&owner.kind) else {
         return Ok(false);
     };
-    let id = match &owner.id {
-        package_toolkit_for_rust_laravel::reference::RefKey::Int(id) => *id,
-        package_toolkit_for_rust_laravel::reference::RefKey::String(id) => match id.parse() {
-            Ok(id) => id,
-            Err(_) => return Ok(false),
-        },
+    let Some(id) = crate::keys::parse(&owner.id) else {
+        return Ok(false);
     };
     Ok((entry.exists)(id).await?)
 }

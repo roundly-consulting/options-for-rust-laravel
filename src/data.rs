@@ -76,11 +76,10 @@ impl OptionPayload {
         };
         let owner_id = match row.get("owner_id") {
             Some(Value::Number(number)) => number.as_i64().map(RefKey::Int),
-            Some(Value::String(id)) if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) => Some(
-                id.parse::<i64>()
-                    .map_or_else(|_| RefKey::String(id.clone()), RefKey::Int),
+            Some(Value::String(id)) if !id.is_empty() => Some(
+                package_toolkit_for_rust_laravel::reference::parse_int_key(id)
+                    .map_or_else(|| RefKey::String(id.clone()), RefKey::Int),
             ),
-            Some(Value::String(id)) if !id.is_empty() => Some(RefKey::String(id.clone())),
             _ => None,
         };
         let owned = owner_type.is_some() && owner_id.is_some();

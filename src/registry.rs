@@ -8,18 +8,19 @@ use laravel::model::Model;
 
 use crate::error::OptionsError;
 use crate::groups::{GroupEntry, OptionGroup};
+use crate::keys::OwnerKey;
 use crate::setting::{OptionEntry, Setting};
 
 /// An owner model registered with [`OptionsServiceProvider::owner`](crate::OptionsServiceProvider::owner).
 #[derive(Clone, Copy)]
 pub(crate) struct OwnerEntry {
     pub(crate) morph: &'static str,
-    pub(crate) exists: fn(i64) -> BoxFuture<'static, laravel::Result<bool>>,
+    pub(crate) exists: fn(OwnerKey) -> BoxFuture<'static, laravel::Result<bool>>,
 }
 
-fn owner_exists<M>(id: i64) -> BoxFuture<'static, laravel::Result<bool>>
+fn owner_exists<M>(id: OwnerKey) -> BoxFuture<'static, laravel::Result<bool>>
 where
-    M: Model<Key = i64>,
+    M: Model<Key = OwnerKey>,
 {
     Box::pin(async move {
         Ok(package_toolkit_for_rust_laravel::database::query::<M>()
@@ -102,8 +103,8 @@ impl OptionRegistry {
         }
     }
 
-    /// Registers the owner model `M` (integer keys).
-    pub fn owner<M: Model<Key = i64>>(&self) {
+    /// Registers the owner model `M`, keyed as the build stores owner keys ([`OwnerKey`]).
+    pub fn owner<M: Model<Key = OwnerKey>>(&self) {
         let entry = OwnerEntry {
             morph: M::META.morph,
             exists: owner_exists::<M>,
@@ -115,7 +116,7 @@ impl OptionRegistry {
 
     /// Registers the model `--as` resolves an actor from in the `options:get` / `options:set`
     /// commands (PHP: the default guard's user provider). It is an owner model too.
-    pub fn actor<M: Model<Key = i64>>(&self) {
+    pub fn actor<M: Model<Key = OwnerKey>>(&self) {
         self.owner::<M>();
         self.inner.write().unwrap_or_else(PoisonError::into_inner).actor = Some(M::META.morph);
     }

@@ -61,14 +61,14 @@ impl OptionsServiceProvider {
 
     /// Registers an owner model the commands' `--owner` and import authorization may look up.
     #[must_use]
-    pub fn owner<M: Model<Key = i64>>(self) -> Self {
+    pub fn owner<M: Model<Key = crate::keys::OwnerKey>>(self) -> Self {
         self.registry.owner::<M>();
         self
     }
 
     /// Registers the model the commands' `--as` resolves an actor from.
     #[must_use]
-    pub fn actor<M: Model<Key = i64>>(self) -> Self {
+    pub fn actor<M: Model<Key = crate::keys::OwnerKey>>(self) -> Self {
         self.registry.actor::<M>();
         self
     }

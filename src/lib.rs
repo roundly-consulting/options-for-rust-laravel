@@ -49,6 +49,7 @@ pub mod events;
 mod fake;
 mod groups;
 mod handles;
+mod keys;
 mod lenient;
 mod manager;
 pub mod models;
@@ -69,8 +70,11 @@ pub use error::OptionsError;
 pub use fake::{OptionsFake, RecordedForget, RecordedSet};
 pub use groups::{GroupEntry, OptionGroup, PendingGroup};
 pub use handles::{HasOptions, OptionContext, OptionHandle, PendingOptions, typed};
+pub use keys::{OwnerKey, key_type};
 pub use manager::OptionsManager;
 pub use observers::{Observer, OptionObservers, observer};
+pub use package_toolkit_for_rust_laravel::async_trait;
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 pub use provider::OptionsServiceProvider;
 pub use registry::OptionRegistry;
 pub use setting::{OptionEntry, Setting};
@@ -81,14 +85,11 @@ pub use value::{Json, OptionValue};
 ///
 /// # Errors
 ///
-/// Outside an application, or before the provider registered.
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside a running
+/// application (a request, a command, a job or `Application::scope`), or before the provider
+/// registered.
 pub async fn options() -> laravel::Result<Inject<dyn OptionsApi>> {
-    if laravel::context::Context::current().is_none() {
-        return Err(laravel::Error::msg(
-            "options() needs the running application: a request, a command, a job or `Application::scope`",
-        ));
-    }
-    laravel::resolve::<dyn OptionsApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn OptionsApi>().await
 }
 
 /// Alias of [`options()`], for teams that prefer the "setting" vocabulary.

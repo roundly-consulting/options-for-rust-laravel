@@ -10,7 +10,7 @@ use laravel::cache::{self, Repository};
 use laravel::context::Context;
 use laravel::time::{Span, ToSpan};
 use md5::{Digest, Md5};
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -36,14 +36,10 @@ pub(crate) fn scope(owner: Option<&ModelRef>) -> String {
     }
 }
 
-/// The owner key as the database holds it: `"05"` and `"+5"` are the row of owner `5` (they
-/// read `owner_id = 5`), so they share its scope. A key that isn't an integer stays as given;
-/// the database refuses it anyway.
+/// The owner key as the database holds it. A key the build can't store (`"05"`, `"+5"`, a
+/// string under integer keys) stays as given; the write refuses it anyway.
 fn canonical_id(owner: &ModelRef) -> String {
-    match &owner.id {
-        RefKey::Int(id) => id.to_string(),
-        RefKey::String(text) => text.parse::<i64>().map_or_else(|_| text.clone(), |id| id.to_string()),
-    }
+    crate::keys::parse(&owner.id).map_or_else(|| owner.id.to_string(), |id| crate::keys::to_ref(&id).to_string())
 }
 
 /// The cache fingerprint of one option key in one scope: `options:{key}:{scope}`.

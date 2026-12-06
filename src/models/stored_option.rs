@@ -19,8 +19,9 @@ pub struct StoredOption {
     pub id: i64,
     /// The owner's morph name, or `None` for a global option.
     pub owner_type: Option<String>,
-    /// The owner's key, or `None` for a global option.
-    pub owner_id: Option<i64>,
+    /// The owner's key (an integer, or a UUID / ULID with the `uuid-keys` / `ulid-keys`
+    /// feature), or `None` for a global option.
+    pub owner_id: Option<crate::keys::OwnerKey>,
     /// `global`, or the owner's hash.
     pub owner_scope: String,
     /// The option's key.
@@ -73,14 +74,11 @@ impl StoredOptionFactory {
         })
     }
 
-    /// A row owned by `owner` (an integer-keyed model, see `OPTIONS_KEY_TYPE`).
+    /// A row owned by `owner` (keyed as `OPTIONS_KEY_TYPE`).
     #[must_use]
     pub fn for_owner(self, owner: &ModelRef) -> Self {
         let kind = owner.kind.clone();
-        let id = match &owner.id {
-            package_toolkit_for_rust_laravel::reference::RefKey::Int(id) => Some(*id),
-            package_toolkit_for_rust_laravel::reference::RefKey::String(id) => id.parse().ok(),
-        };
+        let id = crate::keys::parse(&owner.id);
         let scope = store::scope(Some(owner));
         self.state(move |row, _| {
             row.owner_type(Some(kind.clone()))
@@ -94,7 +92,7 @@ impl StoredOptionFactory {
     pub fn global(self) -> Self {
         self.state(|row, _| {
             row.owner_type(None::<String>)
-                .owner_id(None::<i64>)
+                .owner_id(None::<crate::keys::OwnerKey>)
                 .owner_scope(store::GLOBAL_SCOPE)
         })
     }

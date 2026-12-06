@@ -216,7 +216,10 @@ async fn refused(name: &'static str, value: &'static str) -> String {
 #[tokio::test]
 async fn uuid_owner_keys_stop_the_boot() {
     let message = refused("OPTIONS_KEY_TYPE", "uuid").await;
-    assert!(message.contains("only bigint owner keys"), "{message}");
+    assert!(
+        message.contains("expected bigint, the type this build stores"),
+        "{message}"
+    );
 }
 
 #[tokio::test]

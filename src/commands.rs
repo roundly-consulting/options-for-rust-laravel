@@ -4,7 +4,7 @@
 
 use laravel::console::{Console, command};
 use laravel::container::Inject;
-use package_toolkit_for_rust_laravel::reference::ModelRef;
+use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde_json::Value;
 
 use crate::authorization::{acting_as, owner_exists, without_authorization};
@@ -227,7 +227,10 @@ async fn resolve_owner(
             owner: format!("{morph} (missing --owner-id)"),
         });
     };
-    let reference = id.trim().parse::<i64>().ok().map(|key| ModelRef::new(morph, key));
+    let reference = crate::keys::parse(&RefKey::String(id.to_owned())).map(|key| ModelRef {
+        kind: morph.to_owned(),
+        id: crate::keys::to_ref(&key),
+    });
     match reference {
         Some(reference) if owner_exists(options.registry(), &reference).await? => Ok(Some(reference)),
         _ => Err(OptionsError::InvalidOwner {
@@ -251,10 +254,13 @@ async fn as_actor<T>(
     let Some(morph) = options.registry().actor_morph() else {
         return Err(unknown());
     };
-    let Ok(id) = key.trim().parse::<i64>() else {
+    let Some(id) = crate::keys::parse(&RefKey::String(key.to_owned())) else {
         return Err(unknown());
     };
-    let reference = ModelRef::new(morph, id);
+    let reference = ModelRef {
+        kind: morph.to_owned(),
+        id: crate::keys::to_ref(&id),
+    };
     if !owner_exists(options.registry(), &reference).await? {
         return Err(unknown());
     }

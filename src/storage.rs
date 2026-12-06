@@ -4,7 +4,7 @@
 
 use laravel::db::{self, Condition};
 use laravel::model::{create, update};
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::Value;
 
 use crate::config::OptionsConfig;
@@ -52,17 +52,17 @@ pub(crate) fn hydrate(option: &OptionEntry, stored: &StoredValue) -> Result<Valu
     })
 }
 
-/// An owner's integer key: the `options.owner_id` column is a `bigint`.
-pub(crate) fn owner_key(owner: &ModelRef) -> Result<i64, OptionsError> {
-    match &owner.id {
-        RefKey::Int(id) => Ok(*id),
-        RefKey::String(id) => id.parse().map_err(|_| OptionsError::InvalidOwner {
-            owner: format!(
-                "{} [{id}] (owner keys must be integers, see OPTIONS_KEY_TYPE)",
-                owner.kind
-            ),
-        }),
-    }
+/// An owner's key as the `options.owner_id` column stores it (`OPTIONS_KEY_TYPE`): a canonical
+/// integer, or a UUID / ULID with the `uuid-keys` / `ulid-keys` feature.
+pub(crate) fn owner_key(owner: &ModelRef) -> Result<crate::keys::OwnerKey, OptionsError> {
+    crate::keys::parse(&owner.id).ok_or_else(|| OptionsError::InvalidOwner {
+        owner: format!(
+            "{} [{}] (owner keys must be {} keys, see OPTIONS_KEY_TYPE)",
+            owner.kind,
+            owner.id,
+            crate::keys::key_type()
+        ),
+    })
 }
 
 /// The rows of one scope (PHP's `forOwner`): the owner's, or the global ones.

@@ -20,8 +20,15 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
   `options:clear-cache` commands, and `OptionsFake` for tests.
 - `PendingOptions::reset` / `remember` and `OptionHandle::reset`, as on the PHP twin's
   `PendingOptions`.
+- UUID and ULID owner keys (`OPTIONS_KEY_TYPE=uuid|ulid`) with the `uuid-keys` / `ulid-keys`
+  feature; `OwnerKey` and `key_type()` name the build's key type.
+- `ModelRef`, `RefKey` and `async_trait` are re-exported, so hosts need no toolkit line.
 
 ### Fixed
+
+- Owner keys must be canonical: `"05"`, `"+5"` and `" 5"` are refused (`InvalidOwner`) instead
+  of sharing owner 5's scope, so one owner never answers to several spellings.
+- `options()` fails with the toolkit's `NoApplication` outside a running application.
 
 - A stored value an option can't read fails with `UnreadableValue` (500) and never echoes the
   value, which could be a decrypted secret.

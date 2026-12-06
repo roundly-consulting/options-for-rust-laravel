@@ -82,14 +82,19 @@ impl OptionsConfig {
         if prefix.is_empty() { "options" } else { prefix }
     }
 
-    /// Checks what the environment can't express: the owner key type.
+    /// Checks what the environment can't express: the owner key type, which must be the type
+    /// this build stores (`uuid` and `ulid` need the `uuid-keys` / `ulid-keys` feature).
     pub fn validate(&self) -> Result<(), ConfigError> {
+        let built = crate::keys::key_type();
         match self.key_type.trim().to_lowercase().as_str() {
-            "" | "bigint" => Ok(()),
-            "uuid" | "ulid" => Err(ConfigError::invalid(
+            "" if built == "bigint" => Ok(()),
+            given if given == built => Ok(()),
+            "" | "bigint" | "uuid" | "ulid" => Err(ConfigError::invalid(
                 "OPTIONS_KEY_TYPE",
                 &self.key_type,
-                "only bigint owner keys are supported by options-for-rust-laravel",
+                format!(
+                    "expected {built}, the type this build stores (enable the `uuid-keys` or `ulid-keys` feature for another)"
+                ),
             )),
             _ => Err(ConfigError::not_one_of(
                 "OPTIONS_KEY_TYPE",

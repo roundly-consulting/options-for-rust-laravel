@@ -1,5 +1,5 @@
 //! Fixes from the wave 2b dual review: stored values that don't fit, PHP-written empty arrays,
-//! extreme cache lifetimes, non-canonical owner keys, the import race and the fake's parity.
+//! extreme cache lifetimes, non-canonical owner keys refused, the import race and the fake's parity.
 
 #![allow(missing_docs)]
 
@@ -122,23 +122,32 @@ async fn a_huge_cache_lifetime_reads_and_writes(_app: Application) -> laravel::R
 }
 
 #[laravel::test(app = common::create)]
-async fn a_non_canonical_owner_key_shares_the_owners_scope(app: Application) -> laravel::Result<()> {
+async fn a_non_canonical_owner_key_is_refused(app: Application) -> laravel::Result<()> {
     let team = app.scope(async || common::team().await).await?;
     let canonical = team.option_owner();
-    let padded = ModelRef::new("team", format!("0{}", team.id));
-    assert_eq!(owner_scope(Some(&padded)), owner_scope(Some(&canonical)));
-
-    // Fill the persistent cache through the canonical key, then write through the padded one.
-    let read = app.scope(async || Theme::of(&team).get().await).await?;
-    assert_eq!(read.as_deref(), Some("light"));
-    app.scope(async || Theme::scoped(Some(padded.clone())).set("dark").await)
+    let written = ModelRef::new("team", team.id.to_string());
+    assert_eq!(owner_scope(Some(&written)), owner_scope(Some(&canonical)));
+    app.scope(async || Theme::scoped(Some(written.clone())).set("dark").await)
         .await?;
     let read = app.scope(async || Theme::of(&team).get().await).await?;
     assert_eq!(read.as_deref(), Some("dark"));
-    let plus = ModelRef::new("team", format!("+{}", team.id));
-    let read = app
-        .scope(async || Theme::scoped(Some(plus.clone())).get().await)
-        .await?;
+
+    for spelling in [
+        format!("0{}", team.id),
+        format!("+{}", team.id),
+        format!(" {}", team.id),
+    ] {
+        let other = ModelRef::new("team", spelling.clone());
+        assert_ne!(owner_scope(Some(&other)), owner_scope(Some(&canonical)), "{spelling:?}");
+        let written = app
+            .scope(async || Theme::scoped(Some(other.clone())).set("blue").await)
+            .await;
+        assert!(
+            matches!(written, Err(OptionsError::InvalidOwner { .. })),
+            "{spelling:?}"
+        );
+    }
+    let read = app.scope(async || Theme::of(&team).get().await).await?;
     assert_eq!(read.as_deref(), Some("dark"));
     Ok(())
 }
@@ -178,11 +187,16 @@ async fn the_fake_lists_in_write_order_and_refuses_owners_like_the_manager(app: 
         Err(OptionsError::InvalidOwner { .. })
     ));
 
-    // `5` and `"05"` are the same owner, as in the manager.
+    // `"05"` is refused, as in the manager; `"5"` is owner 5.
     let team = common::team().await?;
     fake.set(&zeta, json!("blue"), Some(&team.option_owner())).await?;
+    let written = ModelRef::new("team", team.id.to_string());
+    assert_eq!(fake.get(&zeta, Some(&written)).await?, json!("blue"));
     let padded = ModelRef::new("team", format!("0{}", team.id));
-    assert_eq!(fake.get(&zeta, Some(&padded)).await?, json!("blue"));
+    assert!(matches!(
+        fake.set(&zeta, json!("red"), Some(&padded)).await,
+        Err(OptionsError::InvalidOwner { .. })
+    ));
     Ok(())
 }
 
