@@ -281,3 +281,79 @@ fn stringify(value: &Value, null_as: &str) -> String {
         Value::Array(_) | Value::Object(_) => php::json_encode(value),
     }
 }
+
+/// Create a new option (an `impl Setting` in `src/options/`).
+#[command("make:option")]
+pub async fn make_option(
+    /// The option's type name (`PascalCase`).
+    name: String,
+    /// The value cast (string, integer, boolean, float, array, date, datetime …).
+    #[arg(long)]
+    cast: Option<String>,
+    /// An enum to store, as a Rust path (`crate::enums::Status`).
+    #[arg(long = "enum")]
+    enumeration: Option<String>,
+    /// Encrypt the value at rest.
+    #[arg(long)]
+    encrypted: bool,
+    /// The option key (defaults to the type name).
+    #[arg(long)]
+    key: Option<String>,
+    /// Overwrite the file if it exists.
+    #[arg(long)]
+    force: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let stub = crate::generators::option(
+        &name,
+        key.as_deref(),
+        cast.as_deref(),
+        enumeration.as_deref(),
+        encrypted,
+    );
+    write_stub(console, "Option", stub, force).await
+}
+
+/// Create a new option group (an `impl OptionGroup` in `src/settings/`).
+#[command("make:option-group")]
+pub async fn make_option_group(
+    /// The group's type name (`PascalCase`).
+    name: String,
+    /// Comma-separated option paths to pre-fill (`crate::options::Theme`).
+    #[arg(long)]
+    options: Option<String>,
+    /// Overwrite the file if it exists.
+    #[arg(long)]
+    force: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let stub = crate::generators::group(&name, options.as_deref());
+    write_stub(console, "OptionGroup", stub, force).await
+}
+
+/// Writes a generated file under the base path, as PHP's `GeneratorCommand`.
+async fn write_stub(
+    console: &mut Console,
+    kind: &str,
+    stub: Result<crate::generators::Stub, crate::generators::Refusal>,
+    force: bool,
+) -> laravel::Result<u8> {
+    let stub = match stub {
+        Ok(stub) => stub,
+        Err(message) => {
+            console.error(message);
+            return Ok(FAILURE);
+        }
+    };
+    let file = laravel::config().app.base_path.join(&stub.path);
+    if !force && tokio::fs::try_exists(&file).await.unwrap_or(false) {
+        console.error(format!("{kind} already exists."));
+        return Ok(FAILURE);
+    }
+    if let Some(directory) = file.parent() {
+        tokio::fs::create_dir_all(directory).await?;
+    }
+    tokio::fs::write(&file, stub.source).await?;
+    console.line(format!("{kind} [{}] created successfully.", stub.path));
+    Ok(0)
+}

@@ -47,6 +47,7 @@ pub mod data;
 mod error;
 pub mod events;
 mod fake;
+mod generators;
 mod groups;
 mod handles;
 mod keys;

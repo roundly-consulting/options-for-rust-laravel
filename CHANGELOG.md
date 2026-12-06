@@ -23,6 +23,9 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
 - UUID and ULID owner keys (`OPTIONS_KEY_TYPE=uuid|ulid`) with the `uuid-keys` / `ulid-keys`
   feature; `OwnerKey` and `key_type()` name the build's key type.
 - `ModelRef`, `RefKey` and `async_trait` are re-exported, so hosts need no toolkit line.
+- `make:option` (`--cast`, `--enum`, `--encrypted`, `--key`, `--force`) and `make:option-group`
+  (`--options`, `--force`), the PHP twin's generators, writing an `impl Setting` /
+  `impl OptionGroup` into `src/options/` / `src/settings/`.
 
 ### Fixed
 
