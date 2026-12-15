@@ -36,28 +36,37 @@ pub struct RecordedForget {
 }
 
 /// One scope's values: key → column value, in the order of their first write (the real
-/// manager lists by row id).
+/// manager lists by row id). A forgotten key keeps its place, trashed, and a later write
+/// revives it there, as a soft-deleted row keeps its id.
 #[derive(Debug, Default)]
-struct ScopeValues(Vec<(String, Option<String>)>);
+struct ScopeValues(Vec<(String, Option<String>, bool)>);
 
 impl ScopeValues {
     fn get(&self, key: &str) -> Option<&Option<String>> {
-        self.0.iter().find(|(stored, _)| stored == key).map(|(_, raw)| raw)
+        self.iter().find(|(stored, _)| *stored == key).map(|(_, raw)| raw)
     }
 
     fn insert(&mut self, key: String, raw: Option<String>) {
-        match self.0.iter_mut().find(|(stored, _)| *stored == key) {
-            Some(slot) => slot.1 = raw,
-            None => self.0.push((key, raw)),
+        match self.0.iter_mut().find(|(stored, _, _)| *stored == key) {
+            Some(slot) => {
+                slot.1 = raw;
+                slot.2 = true;
+            }
+            None => self.0.push((key, raw, true)),
         }
     }
 
     fn remove(&mut self, key: &str) {
-        self.0.retain(|(stored, _)| stored != key);
+        if let Some(slot) = self.0.iter_mut().find(|(stored, _, _)| stored == key) {
+            slot.2 = false;
+        }
     }
 
-    fn iter(&self) -> impl Iterator<Item = &(String, Option<String>)> {
-        self.0.iter()
+    fn iter(&self) -> impl Iterator<Item = (&String, &Option<String>)> {
+        self.0
+            .iter()
+            .filter(|(_, _, live)| *live)
+            .map(|(key, raw, _)| (key, raw))
     }
 }
 
@@ -306,10 +315,15 @@ impl OptionsApi for OptionsFake {
         value: Value,
         owner: Option<&ModelRef>,
     ) -> Result<(), OptionsError> {
-        if !self.has(option, owner).await? {
-            self.set(option, value, owner).await?;
+        // As `WriteOptionIfAbsent`: the write is authorized and validated first, and no read
+        // check runs.
+        Self::check_owner(owner)?;
+        Self::authorizer().write(option, owner).await?;
+        option.validate(value.clone()).await?;
+        if self.stored(option.key(), owner).exists {
+            return Ok(());
         }
-        Ok(())
+        self.set(option, value, owner).await
     }
 
     async fn has(&self, option: &OptionEntry, owner: Option<&ModelRef>) -> Result<bool, OptionsError> {

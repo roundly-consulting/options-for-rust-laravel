@@ -44,3 +44,5 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
 - A write the option's type can't hold fails with `InvalidValue` instead of storing `null` or a
   clamped number: no enum case, a string for a list, an integer out of an `i32`/`u32` range, NaN
   or ±infinity. A stored infinity reads as `UnreadableValue`, not `null`; reads still clamp integers.
+- `OptionsFake::set_if_absent` checks the write first and never the read, as `WriteOptionIfAbsent`,
+  and a forgotten option set again keeps its place in `all()` and `export()`.
