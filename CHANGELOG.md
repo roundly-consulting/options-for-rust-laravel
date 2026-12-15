@@ -41,3 +41,6 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
 - Owner keys like `"05"` and `"+5"` share the owner's scope and cache entries.
 - `OptionsFake` lists in write order and refuses non-integer owners, like the manager.
 - Error messages name Rust items instead of PHP classes.
+- A write the option's type can't hold fails with `InvalidValue` instead of storing `null` or a
+  clamped number: no enum case, a string for a list, an integer out of an `i32`/`u32` range, NaN
+  or ±infinity. A stored infinity reads as `UnreadableValue`, not `null`; reads still clamp integers.

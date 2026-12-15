@@ -68,7 +68,7 @@ impl<O: Setting> OptionContext<O> {
         let value: O::Value = value.into();
         api()
             .await?
-            .set(&O::entry(), value::to_json(Some(&value)), self.owner.as_ref())
+            .set(&O::entry(), value::to_written_json(&value)?, self.owner.as_ref())
             .await
     }
 
@@ -122,7 +122,7 @@ impl<O: Setting> OptionContext<O> {
         let entry = O::entry();
         if !api.has(&entry, self.owner.as_ref()).await? {
             let value = callback().await;
-            api.set_if_absent(&entry, value::to_json(Some(&value)), self.owner.as_ref())
+            api.set_if_absent(&entry, value::to_written_json(&value)?, self.owner.as_ref())
                 .await?;
         }
         value::from_json(&api.get(&entry, self.owner.as_ref()).await?)

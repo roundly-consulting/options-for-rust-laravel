@@ -283,7 +283,14 @@ fn default_json<O: Setting>() -> Value {
 }
 
 fn hydrate<O: Setting>(raw: &str) -> Result<Value, OptionsError> {
-    Ok(value::to_json(O::Value::from_raw(raw)?.as_ref()))
+    match O::Value::from_raw(raw)? {
+        // A stored value JSON can't carry (an infinite or NaN float) is an error, never `null`.
+        Some(typed) => value::to_written_json(&typed).map_err(|_| OptionsError::UnreadableValue {
+            key: O::KEY.to_owned(),
+            cast: O::Value::CAST.to_owned(),
+        }),
+        None => Ok(Value::Null),
+    }
 }
 
 fn serialize<O: Setting>(json: &Value) -> Result<Option<String>, OptionsError> {

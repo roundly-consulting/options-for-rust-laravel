@@ -395,13 +395,21 @@ pub(crate) fn from_json<T: OptionValue>(value: &Value) -> Result<Option<T>, Opti
     if let Ok(typed) = serde_json::from_value::<T>(value.clone()) {
         return Ok(Some(typed));
     }
-    match scalar_raw(value) {
-        Some(raw) => T::from_raw(&raw),
-        None => Err(OptionsError::InvalidValue {
-            cast: T::CAST.to_owned(),
-            value: php::json_encode(value),
-        }),
+    let invalid = || OptionsError::InvalidValue {
+        cast: T::CAST.to_owned(),
+        value: php::json_encode(value),
+    };
+    let raw = scalar_raw(value).ok_or_else(invalid)?;
+    // Only JSON `null` is a null: a value the cast reads as nothing (no enum case, a string
+    // for a list) is refused, as PHP's casts throw for it.
+    let typed = T::from_raw(&raw)?.ok_or_else(invalid)?;
+    // An integer the option's type can't hold is refused, not saturated (reads still clamp).
+    if T::CAST == "integer" && typed.to_raw()? != php::int_cast(&raw).to_string() {
+        return Err(invalid());
     }
+    // `"Infinity"`, `"NaN"`: a float JSON can't carry back.
+    to_written_json(&typed).map_err(|_| invalid())?;
+    Ok(Some(typed))
 }
 
 /// The erased JSON value of a typed one.
@@ -409,6 +417,22 @@ pub(crate) fn to_json<T: Serialize>(value: Option<&T>) -> Value {
     value
         .and_then(|value| serde_json::to_value(value).ok())
         .unwrap_or(Value::Null)
+}
+
+/// The erased JSON value of a value to write. A value JSON can't hold (a NaN or infinite
+/// float, which would become `null`) is refused.
+pub(crate) fn to_written_json<T: OptionValue>(value: &T) -> Result<Value, OptionsError> {
+    let json = to_json(Some(value));
+    if json.is_null() {
+        let raw = value.to_raw()?;
+        if raw != "null" {
+            return Err(OptionsError::InvalidValue {
+                cast: T::CAST.to_owned(),
+                value: raw,
+            });
+        }
+    }
+    Ok(json)
 }
 
 /// The column string an encrypted write stores (for the contract tests).
