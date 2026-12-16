@@ -10,6 +10,7 @@ use laravel::validation::InvalidInput;
 use options_for_rust_laravel::{
     HasOptions, Json, OptionEntry, OptionGroup, OptionsServiceProvider, Setting, option_enum,
 };
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,6 +28,8 @@ pub struct User {
 
 impl HasOptions for User {}
 
+impl SoftDeletable for User {}
+
 #[model(table = "teams", morph = "team")]
 pub struct Team {
     pub id: i64,
@@ -35,6 +38,10 @@ pub struct Team {
 }
 
 impl HasOptions for Team {}
+
+impl SoftDeletable for Team {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
 
 pub struct Theme;
 

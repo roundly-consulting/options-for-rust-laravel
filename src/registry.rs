@@ -5,6 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use futures_util::future::BoxFuture;
 use laravel::model::Model;
+use package_toolkit_for_rust_laravel::database::{SoftDeletable, query_without_trashed};
 
 use crate::error::OptionsError;
 use crate::groups::{GroupEntry, OptionGroup};
@@ -18,13 +19,15 @@ pub(crate) struct OwnerEntry {
     pub(crate) exists: fn(OwnerKey) -> BoxFuture<'static, laravel::Result<bool>>,
 }
 
+/// Whether the owner row exists and isn't trashed, as PHP's `query()->find()` under `SoftDeletes`.
 fn owner_exists<M>(id: OwnerKey) -> BoxFuture<'static, laravel::Result<bool>>
 where
-    M: Model<Key = OwnerKey>,
+    M: Model<Key = OwnerKey> + SoftDeletable,
 {
     Box::pin(async move {
-        Ok(package_toolkit_for_rust_laravel::database::query::<M>()
-            .find(id)
+        Ok(query_without_trashed::<M>()
+            .filter(M::META.key.eq(id))
+            .first()
             .await?
             .is_some())
     })
@@ -103,8 +106,9 @@ impl OptionRegistry {
         }
     }
 
-    /// Registers the owner model `M`, keyed as the build stores owner keys ([`OwnerKey`]).
-    pub fn owner<M: Model<Key = OwnerKey>>(&self) {
+    /// Registers the owner model `M`, keyed as the build stores owner keys ([`OwnerKey`]). A
+    /// trashed `M` ([`SoftDeletable`]) is no record, as in PHP.
+    pub fn owner<M: Model<Key = OwnerKey> + SoftDeletable>(&self) {
         let entry = OwnerEntry {
             morph: M::META.morph,
             exists: owner_exists::<M>,
@@ -116,7 +120,7 @@ impl OptionRegistry {
 
     /// Registers the model `--as` resolves an actor from in the `options:get` / `options:set`
     /// commands (PHP: the default guard's user provider). It is an owner model too.
-    pub fn actor<M: Model<Key = OwnerKey>>(&self) {
+    pub fn actor<M: Model<Key = OwnerKey> + SoftDeletable>(&self) {
         self.owner::<M>();
         self.inner.write().unwrap_or_else(PoisonError::into_inner).actor = Some(M::META.morph);
     }

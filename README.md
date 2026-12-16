@@ -43,7 +43,7 @@ Declare an option, register the provider, then read and write it globally or per
 
 ```rust
 use laravel::Application;
-use options_for_rust_laravel::{HasOptions, OptionsServiceProvider, Setting};
+use options_for_rust_laravel::{HasOptions, OptionsServiceProvider, Setting, SoftDeletable};
 
 pub struct Theme;
 
@@ -57,6 +57,7 @@ impl Setting for Theme {
 }
 
 impl HasOptions for Team {}
+impl SoftDeletable for Team {} // or `const DELETED_AT` for a soft-deleted model
 
 Application::configure().with_providers(|providers| {
     providers.add(OptionsServiceProvider::new().option::<Theme>().owner::<Team>());

@@ -245,3 +245,21 @@ async fn the_migration_can_be_switched_off(_app: Application) -> laravel::Result
     assert!(Theme::global().set("dark").await.is_err(), "no options table");
     Ok(())
 }
+
+/// Q25: a trashed owner is no record, as PHP's `Team::query()->find()` under `SoftDeletes` says.
+#[laravel::test(app = common::create)]
+async fn a_trashed_owner_is_not_resolved(app: Application) -> laravel::Result<()> {
+    let team = common::team().await?;
+    laravel::db::default_connection()?
+        .query(laravel::db::AssertSqlSafe(format!(
+            "update teams set deleted_at = CURRENT_TIMESTAMP where id = {}",
+            team.id
+        )))
+        .statement()
+        .await?;
+    app.command(&format!("options:get theme --owner team --owner-id {}", team.id))
+        .await
+        .assert_failed()
+        .assert_error_output_contains(&format!("team (no record with --owner-id={})", team.id));
+    Ok(())
+}

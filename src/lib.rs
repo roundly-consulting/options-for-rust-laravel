@@ -75,6 +75,8 @@ pub use keys::{OwnerKey, key_type};
 pub use manager::OptionsManager;
 pub use observers::{Observer, OptionObservers, observer};
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The host-model soft-delete hook an owner model implements (`impl SoftDeletable for Team {}`).
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 pub use provider::OptionsServiceProvider;
 pub use registry::OptionRegistry;

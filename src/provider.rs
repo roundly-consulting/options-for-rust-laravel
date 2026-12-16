@@ -4,6 +4,7 @@ use laravel::config::{Config, Env};
 use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
 use laravel::model::Model;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 
 use crate::error::OptionsError;
 use crate::groups::OptionGroup;
@@ -59,16 +60,17 @@ impl OptionsServiceProvider {
         self
     }
 
-    /// Registers an owner model the commands' `--owner` and import authorization may look up.
+    /// Registers an owner model the commands' `--owner` and import authorization may look up. A
+    /// trashed one (its `SoftDeletable::DELETED_AT` column set) is no record, as in PHP.
     #[must_use]
-    pub fn owner<M: Model<Key = crate::keys::OwnerKey>>(self) -> Self {
+    pub fn owner<M: Model<Key = crate::keys::OwnerKey> + SoftDeletable>(self) -> Self {
         self.registry.owner::<M>();
         self
     }
 
     /// Registers the model the commands' `--as` resolves an actor from.
     #[must_use]
-    pub fn actor<M: Model<Key = crate::keys::OwnerKey>>(self) -> Self {
+    pub fn actor<M: Model<Key = crate::keys::OwnerKey> + SoftDeletable>(self) -> Self {
         self.registry.actor::<M>();
         self
     }

@@ -11,7 +11,9 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
 - With `ulid-keys`, owner keys are the toolkit's `LowerUlid`: `owner_id` is bound and stored lower
   case, as PHP's `HasUlids` writes it, so rows the PHP twin wrote match on PostgreSQL and SQLite.
-
+- `.owner::<M>()` / `.actor::<M>()` take an `M: SoftDeletable` (re-exported from the toolkit). A
+  trashed owner or actor is no record for the commands and the import's authorization, as PHP's
+  `query()->find()` under `SoftDeletes`.
 
 ### Added
 
