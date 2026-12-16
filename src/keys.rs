@@ -12,9 +12,10 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// `ulid-keys` / `uuid-keys` feature (`OPTIONS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type OwnerKey = i64;
-/// An owner's key (the `ulid-keys` feature).
+/// An owner's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
+/// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type OwnerKey = laravel::str::Ulid;
+pub type OwnerKey = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 /// An owner's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type OwnerKey = laravel::str::Uuid;
@@ -75,7 +76,7 @@ pub(crate) fn placeholder() -> OwnerKey {
     }
     #[cfg(feature = "ulid-keys")]
     {
-        laravel::str::ulid()
+        OwnerKey::generate()
     }
     #[cfg(feature = "uuid-keys")]
     {
