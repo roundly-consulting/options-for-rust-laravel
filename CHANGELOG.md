@@ -6,6 +6,10 @@ All notable changes to `options-for-rust-laravel` are documented in this file. T
 
 ## Unreleased
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+
 ### Added
 
 - The Rust twin of `options-for-laravel`: typed options (`Setting`) stored globally or per

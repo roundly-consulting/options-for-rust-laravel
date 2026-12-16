@@ -1,9 +1,9 @@
 //! The `options` table, column for column the PHP twin's `create_options_table.php` with the
 //! default `bigint` owner keys.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("options", |table| {
             table.id();
