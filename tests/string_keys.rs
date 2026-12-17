@@ -90,3 +90,16 @@ async fn ulid_owner_keys_are_stored_and_matched_lower_case(_app: Application) ->
     assert_eq!(Theme::scoped(Some(lower)).get().await?.as_deref(), Some("dark"));
     Ok(())
 }
+
+/// A ULID owner key is read in one case, upper or lower, never mixed: one row answers to two
+/// spellings at most (Laravel Rust 0.4's parser alone would take `01Hzy…`).
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = keyed)]
+async fn a_mixed_case_ulid_owner_key_is_refused(_app: Application) -> laravel::Result<()> {
+    let mixed = ModelRef::new("team", RefKey::String("01Hzy3M5Q8V2N4K6R9T0W1X2Y3".to_owned()));
+    let api = options().await?;
+    let theme = api.resolve("theme")?;
+    let refused = api.set(&theme, json!("blue"), Some(&mixed)).await;
+    assert!(matches!(refused, Err(OptionsError::InvalidOwner { .. })), "{refused:?}");
+    Ok(())
+}

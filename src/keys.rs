@@ -15,7 +15,7 @@ pub type OwnerKey = i64;
 /// An owner's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
 /// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type OwnerKey = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type OwnerKey = laravel::str::Ulid;
 /// An owner's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type OwnerKey = laravel::str::Uuid;
@@ -43,7 +43,15 @@ pub(crate) fn parse(key: &RefKey) -> Option<OwnerKey> {
             RefKey::String(id) => parse_int_key(id),
         }
     }
-    #[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+    // One case, upper or lower, never mixed: a row answers to two spellings at most.
+    #[cfg(feature = "ulid-keys")]
+    {
+        match key {
+            RefKey::Int(_) => None,
+            RefKey::String(id) => package_toolkit_for_rust_laravel::ulid::parse_one_case(id),
+        }
+    }
+    #[cfg(feature = "uuid-keys")]
     {
         match key {
             RefKey::Int(_) => None,
@@ -76,7 +84,7 @@ pub(crate) fn placeholder() -> OwnerKey {
     }
     #[cfg(feature = "ulid-keys")]
     {
-        OwnerKey::generate()
+        laravel::str::ulid()
     }
     #[cfg(feature = "uuid-keys")]
     {
